@@ -101,11 +101,13 @@ const PANTS = [0x33415e, 0x5e3344, 0x335e4a, 0x4a3a6e, 0x6e5233, 0x2e4a5e];
    web game, so this is a rich spatial-stereo mix instead — every sound is
    placed left/right by where it happens in the 3D market (StereoPanner),
    run through a generated-impulse reverb + compressor. All synthesized
-   WebAudio, no audio files: a calm Sundanese suling (bamboo flute) lead
-   over a thinned pelog-ish gamelan bed (sparse saron, rare bonang,
-   kenong/kempul/gong colotomy, soft kendang — v2.4.1, 20 Dec: Yusron
-   found the full interlocking gamelan overlapping, so density/volume
-   were cut and the suling carries the melody), crowd murmur +
+   WebAudio, no audio files: ONE angklung melody at a time (v2.4.2,
+   20 Dec: Yusron still heard suling+gamelan as overlapping/chaotic,
+   "tumbruk-tumbrukan", so every competing layer was removed — no
+   suling, saron, bonang, kendang, drone, chatter or stall clinks).
+   A single shaken-bamboo line in a consonant pentatonic scale, one
+   note every two beats with real rests between phrases, plus one
+   soft low root/fifth at phrase starts only. Quiet crowd murmur +
    chatter, grill sizzle, stereo rain, service-bell serve ding, angry NPC
    grumbles from their queue position. Nothing starts before the first
    user gesture (autoplay-safe): ensure() is only called from input handlers. */
@@ -115,19 +117,18 @@ class AudioFX {
     this.scene = { state:'title', weather:'clear', crowd:0, combo:0 };
     this.step = 0; this.nextStepTime = 0; this.timer = null;
     this.wantRain = false; this.rainNodes = []; this._sceneKey = '';
-    // pelog-ish scale (cents from tonic) — evokes gamelan without samples
-    this.scale = [0, 135, 270, 520, 670, 785, 950, 1200, 1335, 1470];
+    // Consonant pentatonic (just-intonation ratios via cents): every
+    // degree agrees with every other, so even the long bamboo decay
+    // tails overlapping the next note stay harmonious, never clashing.
+    this.scale = [0, 204, 386, 702, 884, 1200, 1404, 1586];
     this.tonic = 293.66; // D4
-    // 32-step saron melody (scale degrees, -1 = rest)
-    this.melody = [4,-1,3,2, 1,-1,2,3, 4,-1,5,4, 3,-1,2,-1,
-                   4,-1,3,2, 1,-1,2,1, 0,-1,1,2, 3,-1,-1,-1];
-    // suling Sunda lead: long breathy phrases over the 64-step cycle
-    // (step -> [scale degree, length in eighth-note steps]); rests between
-    // phrases are the point — calm, not busy. Octave above the saron.
-    this.sulingLine = { 0:[4,7], 9:[3,4], 14:[2,3], 18:[1,6], 26:[2,4],
-                        32:[4,7], 41:[5,4], 46:[4,3], 50:[3,5], 57:[2,3],
-                        61:[1,3] };
-    this._counts = { suling:0, saron:0, bonang:0 };
+    // Angklung line: ONE note every two beats (step = quarter note),
+    // phrases separated by full rests. 32 beats ≈ 27s at 72bpm.
+    // step -> scale degree. Nothing else plays between these notes
+    // except a single soft bass at steps 0 and 16 (phrase starts).
+    this.angklungLine = { 0:4, 2:3, 4:2, 6:3, 8:4, 12:3, 14:2,
+                          16:1, 18:2, 20:3, 22:2, 24:1, 28:0 };
+    this._counts = { angklung:0, bass:0 };
   }
   ensure(){
     if (!this.ctx){
@@ -155,7 +156,7 @@ class AudioFX {
     comp.release.value = 0.24;
     this.master.connect(comp).connect(c.destination);
     const bus = v => { const g = c.createGain(); g.gain.value = v; g.connect(this.master); return g; };
-    this.musicBus = bus(1.2); this.sfxBus = bus(0.95); this.ambBus = bus(1.05);
+    this.musicBus = bus(1.0); this.sfxBus = bus(0.8); this.ambBus = bus(0.7);
     // generated stereo impulse reverb (market-hall air)
     const len = Math.floor(c.sampleRate * 1.7);
     const ir = c.createBuffer(2, len, c.sampleRate);
@@ -165,7 +166,7 @@ class AudioFX {
         d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
     }
     this.verb = c.createConvolver(); this.verb.buffer = ir;
-    const wet = c.createGain(); wet.gain.value = 0.26;
+    const wet = c.createGain(); wet.gain.value = 0.14;
     this.verb.connect(wet).connect(this.master);
     // shared 2s white-noise buffer
     const nlen = c.sampleRate * 2;
@@ -219,65 +220,54 @@ class AudioFX {
     const d = this.scale[Math.max(0, Math.min(this.scale.length - 1, degree))];
     return this.tonic * Math.pow(2, d / 1200) * Math.pow(2, octave || 0);
   }
-  gamelanNote(degree, when, vol, pan, octave){
-    this.metal(this._freq(degree, octave), when, vol, pan, 0.75, 'music');
-  }
-  gong(when, vol, big){
-    const f = big ? 73.4 : 110;
-    this.tone(f, big ? 3.2 : 1.8, 'sine', vol, f * 0.985, { when, pan:0, bus:'music', verb:0.35 });
-    this.metal(f * 2, when, vol * 0.35, 0, big ? 2.6 : 1.5, 'music');
-    this.noiseBurst(0.25, vol * 0.25, 900, { when, pan:0, bus:'music' });
-  }
-  kendang(when, vol, pan, deep){
-    this.tone(deep ? 118 : 196, 0.16, 'sine', vol, deep ? 62 : 118,
-              { when, pan, bus:'music', verb:0.06 });
-    this.noiseBurst(0.045, vol * 0.5, 2600, { when, pan, bus:'music' });
-  }
-  /* Sundanese suling: breathy bamboo flute. Sine fundamental + faint
-     harmonics, breath noise through a bandpass, slide-in pitch (the
-     suling's characteristic glide), vibrato that blooms late, gentle
-     attack/release. Center-panned lead, generous reverb. */
-  suling(degree, when, durSec, vol){
+  /* Angklung: shaken bamboo tubes. Hollow fundamental + soft octave,
+     amplitude tremolo from the shaking (~10Hz pulses that ease off),
+     a faint wooden knock at the start, long gentle decay. One tube,
+     one pitch — the harmony comes from the pentatonic scale and the
+     space around each note, not from stacked layers. */
+  angklung(degree, when, vol, pan, octave){
     if (!this.ctx) return;
-    this._counts.suling++;
-    const c = this.ctx, f = this._freq(degree, 1);
-    const out = this._out(0.05, 'music', 0.34);
+    this._counts.angklung++;
+    const c = this.ctx, f = this._freq(degree, octave || 0);
+    const dur = 2.4;
+    const out = this._out(pan || 0, 'music', 0.18);
     const g = c.createGain();
-    const atk = Math.min(0.14, durSec * 0.25), rel = Math.min(0.28, durSec * 0.35);
     g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(vol, when + atk);
-    g.gain.setValueAtTime(vol, Math.max(when + atk, when + durSec - rel));
-    g.gain.exponentialRampToValueAtTime(0.0001, when + durSec);
+    g.gain.exponentialRampToValueAtTime(vol, when + 0.03);
+    g.gain.exponentialRampToValueAtTime(vol * 0.55, when + 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    // shake tremolo: depth fades as the shake settles
+    const trem = c.createOscillator(), tremG = c.createGain();
+    trem.frequency.value = 10.5;
+    tremG.gain.setValueAtTime(vol * 0.38, when);
+    tremG.gain.exponentialRampToValueAtTime(vol * 0.06, when + 1.1);
+    trem.connect(tremG).connect(g.gain);
+    trem.start(when); trem.stop(when + dur + 0.05);
     g.connect(out);
-    // vibrato blooms after the attack, like a real player's breath
-    const vib = c.createOscillator(), vibG = c.createGain();
-    vib.frequency.value = 5.1;
-    vibG.gain.setValueAtTime(0, when);
-    vibG.gain.linearRampToValueAtTime(9, when + Math.min(0.9, durSec * 0.6)); // cents
-    vib.connect(vibG); vib.start(when); vib.stop(when + durSec + 0.05);
-    for (const [mult, amp, type] of [[1, 1, 'sine'], [2, 0.16, 'sine'], [3, 0.045, 'triangle']]){
+    for (const [mult, amp] of [[1, 1], [2, 0.22], [3.01, 0.05]]){
       const o = c.createOscillator(), og = c.createGain();
-      o.type = type;
-      o.frequency.setValueAtTime(f * mult * 0.962, when); // slide up into pitch
-      o.frequency.exponentialRampToValueAtTime(f * mult, when + 0.16);
-      o.frequency.setValueAtTime(f * mult, Math.max(when + 0.16, when + durSec - rel));
-      o.frequency.exponentialRampToValueAtTime(f * mult * 0.985, when + durSec); // breath falls off
-      vibG.connect(o.detune);
+      o.type = 'sine'; o.frequency.value = f * mult;
       og.gain.value = amp;
       o.connect(og).connect(g);
-      o.start(when); o.stop(when + durSec + 0.05);
+      o.start(when); o.stop(when + dur + 0.05);
     }
-    // breath: filtered noise riding the note, louder at the attack
-    const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+    // bamboo knock: short filtered noise, very quiet
+    const src = c.createBufferSource(); src.buffer = this.noiseBuf;
     const bp = c.createBiquadFilter(); bp.type = 'bandpass';
-    bp.frequency.value = f * 2.02; bp.Q.value = 2.4;
+    bp.frequency.value = Math.min(2400, f * 3.2); bp.Q.value = 3.5;
     const ng = c.createGain();
-    ng.gain.setValueAtTime(0.0001, when);
-    ng.gain.exponentialRampToValueAtTime(vol * 0.20, when + 0.07);
-    ng.gain.exponentialRampToValueAtTime(vol * 0.07, when + Math.min(0.6, durSec * 0.5));
-    ng.gain.exponentialRampToValueAtTime(0.0001, when + durSec);
+    ng.gain.setValueAtTime(vol * 0.30, when);
+    ng.gain.exponentialRampToValueAtTime(0.0001, when + 0.07);
     src.connect(bp).connect(ng).connect(out);
-    src.start(when); src.stop(when + durSec + 0.05);
+    src.start(when); src.stop(when + 0.12);
+  }
+  /* soft low root/fifth under a phrase start — the only accompaniment */
+  bassNote(degree, when, vol){
+    if (!this.ctx) return;
+    this._counts.bass++;
+    const f = this._freq(degree, -1);
+    this.tone(f, 3.4, 'sine', vol, null, { when, pan:0, bus:'music', verb:0.22 });
+    this.tone(f * 2, 2.2, 'sine', vol * 0.18, null, { when, pan:0, bus:'music', verb:0.15 });
   }
   /* ---- music scheduler: lookahead, tempo/intensity follow the scene ---- */
   _intensity(){
@@ -290,68 +280,35 @@ class AudioFX {
     return Math.max(0.12, Math.min(1, i));
   }
   _bpm(){
+    // one calm tempo family — the music never hurries the player
     const s = this.scene;
-    if (s.weather === 'festive') return 104;
-    if (s.weather === 'rain') return 84;
-    return s.state === 'playing' ? 92 : 78;
+    if (s.weather === 'festive') return 76;
+    if (s.weather === 'rain') return 66;
+    return s.state === 'playing' ? 72 : 68;
   }
   _schedule(){
     if (!this.ctx || this.ctx.state !== 'running') return;
-    const stepDur = 60 / this._bpm() / 2; // eighth notes
+    const stepDur = 60 / this._bpm(); // quarter notes — slow, spacious
     while (this.nextStepTime < this.ctx.currentTime + 0.20){
       this._scheduleStep(this.step, this.nextStepTime);
       this.nextStepTime += stepDur;
-      this.step = (this.step + 1) % 64;
+      this.step = (this.step + 1) % 32;
     }
   }
   _scheduleStep(step, t){
     if (this.muted) return;
-    const inten = this._intensity(), cyc = step % 32;
-    // colotomy: gong opens each 32-step cycle, kempul/kenong mark it,
-    // kethuk ticks the off-beats — the gamelan time skeleton
-    if (cyc === 0) this.gong(t, 0.09 + inten * 0.04, true);
-    if (cyc === 16) this.gong(t, 0.04, false);
-    if (cyc === 8 || cyc === 24)
-      this.metal(this._freq(2, 0), t, 0.03, cyc === 8 ? -0.45 : 0.45, 1.5, 'music');
-    // (kethuk off-beat ticks removed in v2.4.1 — main source of overlap)
-    // suling lead phrase, if one starts on this step of the 64-step cycle
-    const phrase = this.sulingLine[step];
-    if (phrase){
-      const stepDur = 60 / this._bpm() / 2;
-      this.suling(phrase[0], t, phrase[1] * stepDur, 0.055 + inten * 0.030);
+    // Deterministic and sparse by design (v2.4.2): no random layers,
+    // no chatter/clinks/kendang competing with the melody. Intensity
+    // only nudges volume a little; it never adds notes.
+    const inten = this._intensity();
+    if (step === 0) this.bassNote(0, t, 0.065 + inten * 0.02);   // root
+    if (step === 16) this.bassNote(3, t, 0.058 + inten * 0.016);  // fifth
+    const deg = this.angklungLine[step];
+    if (deg != null){
+      // gentle stereo sway across the phrase, never wide or jumpy
+      const pan = Math.sin(step / 32 * Math.PI * 2) * 0.22;
+      this.angklung(deg, t, 0.115 + inten * 0.035, pan, 0);
     }
-    // saron: sparse bed under the suling — mostly on-beats, much quieter
-    const deg = this.melody[cyc];
-    if (deg >= 0 && (cyc % 2 === 0 || Math.random() < 0.22) &&
-        Math.random() < 0.55 + inten * 0.40){
-      this._counts.saron++;
-      this.gamelanNote(deg, t, 0.042 + inten * 0.026, (cyc % 4 < 2) ? -0.34 : 0.34, 0);
-    }
-    // bonang: only a rare sparkle at high intensity now, not interlocking
-    if (inten > 0.72 && cyc % 4 === 3 && Math.random() < 0.4){
-      this._counts.bonang++;
-      const bdeg = this.melody[(cyc + 1) % 32];
-      this.gamelanNote(bdeg >= 0 ? bdeg : 4, t, 0.014, (cyc % 4 < 2) ? 0.5 : -0.5, 1);
-    }
-    // slenthem bass every half-cycle, soft kendang heartbeat only
-    if (cyc % 8 === 0)
-      this.metal(this._freq([0, 3][(cyc / 8) % 2], -1), t, 0.035, 0, 1.6, 'music');
-    if (inten > 0.35){
-      if (cyc % 16 === 0) this.kendang(t, 0.055, -0.15, true);
-      if (inten > 0.72 && cyc % 16 === 8) this.kendang(t, 0.038, 0.15, false);
-    }
-    // crowd chatter: tiny formant chirps scattered around the market
-    const chatterP = 0.05 + inten * 0.15 + (this.scene.crowd || 0) * 0.03;
-    if (Math.random() < chatterP){
-      const pan = Math.random() * 1.7 - 0.85;
-      const f = 320 + Math.random() * 520;
-      this.tone(f, 0.09 + Math.random() * 0.10, 'triangle', 0.010 + Math.random() * 0.008,
-                f * (0.82 + Math.random() * 0.4), { when:t + Math.random() * 0.12, pan, bus:'amb', verb:0.18 });
-    }
-    // distant stall life: wok clink / small bell, far left or right
-    if (Math.random() < 0.035)
-      this.metal(1900 + Math.random() * 1400, t, 0.012,
-                 Math.random() < 0.5 ? -0.8 : 0.8, 0.5, 'amb');
   }
   /* ---- ambience loops: crowd murmur (stereo) + grill sizzle ---- */
   _noiseLoop(filterType, freq, q, pan, gainVal, lfoRate, lfoDepth){
@@ -370,20 +327,10 @@ class AudioFX {
     return { src, gain:g, filter:f };
   }
   _startAmbience(){
-    this.crowdL = this._noiseLoop('bandpass', 480, 0.55, -0.55, 0.016, 0.07, 0.006);
-    this.crowdR = this._noiseLoop('bandpass', 1050, 0.7, 0.55, 0.010, 0.11, 0.004);
+    // crowd murmur only, kept well under the angklung; no drone
+    this.crowdL = this._noiseLoop('bandpass', 480, 0.55, -0.55, 0.008, 0.07, 0.003);
+    this.crowdR = this._noiseLoop('bandpass', 1050, 0.7, 0.55, 0.005, 0.11, 0.002);
     this.grill = this._noiseLoop('highpass', 3400, 0.7, 0, 0, 13, 0);
-    // soft rebab-like drone (tonic + fifth) so the market never sounds empty
-    for (const [f, v, pan] of [[146.83, 0.007, -0.25], [220, 0.0045, 0.25]]){
-      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 620;
-      o.type = 'triangle'; o.frequency.value = f; g.gain.value = v;
-      const lfo = this.ctx.createOscillator(), lg = this.ctx.createGain();
-      lfo.frequency.value = 0.13; lg.gain.value = v * 0.45;
-      lfo.connect(lg).connect(g.gain);
-      o.connect(lp).connect(g).connect(this._out(pan, 'music', 0.25));
-      o.start(); lfo.start();
-    }
     this.grillOn = false;
   }
   setScene(scene){
@@ -393,8 +340,8 @@ class AudioFX {
     if (key === this._sceneKey) return;
     this._sceneKey = key;
     const t = this.ctx.currentTime;
-    const crowd = scene.state === 'playing' ? 0.026 + (scene.crowd || 0) * 0.006
-                : scene.state === 'title' ? 0.009 : 0.007;
+    const crowd = scene.state === 'playing' ? 0.013 + (scene.crowd || 0) * 0.003
+                : scene.state === 'title' ? 0.005 : 0.004;
     const fest = scene.weather === 'festive' ? 1.5 : scene.weather === 'rain' ? 0.6 : 1;
     this.crowdL.gain.gain.setTargetAtTime(crowd * fest, t, 0.6);
     this.crowdR.gain.gain.setTargetAtTime(crowd * 0.65 * fest, t, 0.6);
@@ -403,7 +350,7 @@ class AudioFX {
     if (!this.ctx || !this.grill || on === this.grillOn && !on) return;
     this.grillOn = on;
     const t = this.ctx.currentTime;
-    const target = on ? 0.016 + Math.min(0.02, (needle || 0) / 100 * 0.02) : 0;
+    const target = on ? 0.004 + Math.min(0.005, (needle || 0) / 100 * 0.005) : 0;
     this.grill.gain.gain.setTargetAtTime(target, t, on ? 0.08 : 0.05);
     if (on) this.grill.filter.frequency.setTargetAtTime(3000 + (needle || 0) * 22, t, 0.1);
   }
@@ -417,19 +364,18 @@ class AudioFX {
   perfect(x){
     const pan = this._panFromX(x), t = this.ctx ? this.ctx.currentTime : 0;
     [4, 5, 7].forEach((d, i) =>
-      this.metal(this._freq(d, 1), t + i * 0.07, 0.055, pan, 1.2, 'sfx'));
+      this.metal(this._freq(d, 1), t + i * 0.09, 0.032, pan, 1.2, 'sfx'));
   }
   coin(x){
     const pan = this._panFromX(x), t = this.ctx ? this.ctx.currentTime : 0;
-    [2093, 2637, 3136].forEach((f, i) =>
-      this.metal(f, t + i * 0.045, 0.030, pan, 0.55, 'sfx'));
+    [5, 7].forEach((d, i) =>
+      this.metal(this._freq(d, 2), t + i * 0.07, 0.018, pan, 0.55, 'sfx'));
   }
   /* service-bell ding at the customer's spot + coin cascade */
   serveDing(x, perfect){
     if (!this.ctx) return;
     const pan = this._panFromX(x), t = this.ctx.currentTime;
-    this.metal(1568, t, 0.075, pan, 1.4, 'sfx');
-    this.metal(2349, t + 0.02, 0.035, pan, 1.0, 'sfx');
+    this.metal(this._freq(5, 1), t, 0.045, pan, 1.4, 'sfx');
     if (perfect) this.perfect(x);
     setTimeout(() => this.coin(x), 90);
   }
@@ -1838,7 +1784,7 @@ function showTitle(){
       <p style="color:#8ce8c3">🛒 Between nights: spend coins on upgrades, new menu items &amp; reputation stars!</p>
       <p style="color:#8ecae6">📍 Earn ★ to unlock Alun-Alun Kota &amp; the harbour dock · 🌧️ mind the weather forecast!</p>
       <p style="color:#ff8fa3">⭐ Nightly Menu Andalan (+30%) · 🎺 random events: parades, royal guests &amp; star visitors!</p>
-      <p style="color:#8ce8c3">🔊 Sound on recommended — calm Sundanese suling over soft gamelan, crowd &amp; grill sizzle (headphones best) · 🔊 button mutes</p>
+      <p style="color:#8ce8c3">🔊 Sound on recommended — gentle angklung melody with space to breathe, soft crowd &amp; grill sizzle (headphones best) · 🔊 button mutes</p>
       <div class="rowBtns"><button class="bigBtn" id="startBtn">▶&nbsp; OPEN THE STALL</button></div>
     </div></div>`);
   o.querySelector('#startBtn').addEventListener('click', () => {
