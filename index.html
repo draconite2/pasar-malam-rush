@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pasar Malam Rush</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏮</text></svg>">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;width:100%;height:100%;background:#17102b;overflow:hidden;
+    font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:#fff;user-select:none}
+  #scene{position:absolute;inset:0}
+  #scene canvas{display:block}
+  #ui{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+  #ui button{pointer-events:auto;font-family:inherit;cursor:pointer;border:none;color:#fff;touch-action:manipulation;-webkit-touch-callout:none}
+  .pill{background:rgba(20,13,43,.85);border:2px solid rgba(255,209,102,.5);border-radius:14px}
+  /* HUD */
+  #hud{position:absolute;top:10px;left:12px;right:12px;height:56px;display:flex;align-items:center;
+    gap:18px;padding:0 14px;font-weight:bold}
+  #hudNight{color:#ffd166;font-size:22px;white-space:nowrap}
+  #hudCoins{font-size:23px;white-space:nowrap}
+  #hudCombo{color:#8ce8c3;font-size:21px;min-width:190px}
+  #hudServed{font-size:18px;font-weight:normal;white-space:nowrap}
+  #timerWrap{margin-left:auto;display:flex;align-items:center;gap:8px}
+  #timerBar{width:130px;height:16px;background:rgba(255,255,255,.18);border-radius:8px;overflow:hidden}
+  #timerFill{height:100%;width:100%;background:#ffd166;border-radius:8px}
+  #hudTime{font-size:22px;min-width:52px}
+  .iconBtn{width:46px;height:42px;border-radius:10px;background:#44206e;font-size:19px;
+    border:2px solid rgba(255,255,255,.35)!important}
+  .iconBtn:hover{background:#5a3394}
+  #placePill{position:absolute;top:76px;left:16px;padding:6px 14px;color:#ffe8a3;
+    font-weight:bold;font-size:16px;border-radius:999px}
+  #banner{position:absolute;top:118px;left:50%;transform:translateX(-50%);text-align:center;
+    padding:12px 34px;opacity:0;transition:opacity .45s;pointer-events:none;max-width:92%}
+  #banner h2{margin:0;color:#ffd166;font-size:30px}
+  #banner p{margin:4px 0 0;font-size:17px}
+  #tutorial{position:absolute;left:50%;bottom:190px;transform:translateX(-50%);padding:7px 18px;
+    font-size:20px;font-weight:bold;border-radius:999px;white-space:nowrap;max-width:96%}
+  /* customer bubbles */
+  .bubble{position:absolute;transform:translate(-50%,-100%);background:rgba(255,255,255,.97);
+    color:#4a2e20;border:3px solid #ffd166;border-radius:14px;padding:5px 12px 8px;text-align:center;
+    pointer-events:auto;cursor:pointer;min-width:118px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+  .bubble.critic{border-color:#8e44ad}
+  .bubble.sel{outline:3px solid #fff;z-index:5}
+  .bubble .icons{font-size:32px;line-height:1.15}
+  .bubble .names{font-size:13px;font-weight:bold;white-space:nowrap}
+  .bubble .pat{height:8px;background:rgba(0,0,0,.14);border-radius:4px;margin-top:5px;overflow:hidden}
+  .bubble .pat>div{height:100%;background:#2e9e5b;border-radius:4px;transition:width .25s linear}
+  .bubble .mood{position:absolute;top:-17px;right:-13px;font-size:27px;line-height:1;
+    filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));transition:transform .15s}
+  .bubble.annoyed{border-color:#f39c3c;background:#fff6e8}
+  .bubble.furious{border-color:#e74c3c;background:#ffe9e4;animation:bubbleShake .32s infinite}
+  .bubble.furious .mood{transform:scale(1.3)}
+  .bubble.furious .pat>div{background:repeating-linear-gradient(45deg,#e74c3c 0 8px,#ff7b6b 8px 16px)!important}
+  @keyframes bubbleShake{0%,100%{transform:translate(-50%,-100%) rotate(-1.3deg)}50%{transform:translate(-50%,-102%) rotate(1.3deg)}}
+  .bubble:after{content:"";position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);
+    border:7px solid transparent;border-top:9px solid rgba(255,255,255,.97);border-bottom:none}
+  .popup{position:absolute;transform:translate(-50%,-50%);font-weight:bold;pointer-events:none;
+    text-shadow:0 2px 0 #3a2200,0 0 12px rgba(0,0,0,.5);white-space:nowrap;z-index:30}
+  /* station */
+  #station{position:absolute;left:12px;right:12px;bottom:10px;height:170px;padding:8px 14px 10px;
+    display:grid;grid-template-rows:30px 1fr;grid-template-columns:1fr 308px;column-gap:14px;
+    background:rgba(29,20,56,.94)}
+  #stationTitle{grid-column:1/3;text-align:center;color:#ffe8a3;font-weight:bold;font-size:19px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #stationTitle.pop{animation:pop .18s}
+  @keyframes pop{50%{transform:scale(1.05)}}
+  #ingredients{display:flex;gap:7px;align-items:stretch}
+  .ing{flex:1;border-radius:12px;background:#2e2154;border:2px solid rgba(255,255,255,.3)!important;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 2px}
+  .ing:hover{background:#41306e}
+  .ing.want{background:#9c7a1e;box-shadow:0 0 16px rgba(255,209,102,.85);border-color:#ffd166!important;
+    animation:wantPulse .7s infinite alternate}
+  @keyframes wantPulse{from{box-shadow:0 0 8px rgba(255,209,102,.55)}to{box-shadow:0 0 22px rgba(255,209,102,1)}}
+  .ing .ic{font-size:32px;line-height:1.1}
+  .ing .nm{font-size:13px;font-weight:bold}
+  .ing .ky{font-size:12px;color:#b8a8e8}
+  .ing.want .ky{color:#ffe8a3}
+  #dishPanel{background:#2e2154;border-radius:12px;padding:7px 12px;display:flex;flex-direction:column}
+  #dishText{font-weight:bold;font-size:15px;text-align:center;white-space:nowrap;overflow:hidden}
+  #dishSteps{text-align:center;font-size:18px;min-height:24px}
+  #grillBar{position:relative;height:16px;border:2px solid rgba(255,255,255,.7);border-radius:4px;
+    margin:7px 2px 4px;cursor:pointer;pointer-events:auto;visibility:hidden;background:#45406b}
+  #grillBar.frozen{border-color:#fff}
+  #grillBar.frozen #needle{width:6px;margin-left:-3px;box-shadow:0 0 10px #fff}
+  #grillBar .zone{position:absolute;top:0;bottom:0}
+  #needle{position:absolute;top:-4px;bottom:-4px;width:4px;background:#fff;margin-left:-2px;
+    box-shadow:0 0 6px #fff}
+  #needle:before{content:"";position:absolute;top:-11px;left:50%;transform:translateX(-50%);
+    border:7px solid transparent;border-top:9px solid #fff;border-bottom:none}
+  #dishBtns{display:flex;gap:8px;margin-top:auto}
+  #serveBtn,#trashBtn{flex:1;height:42px;min-height:42px;border-radius:12px;font-weight:bold;font-size:17px;
+    border:2px solid rgba(255,255,255,.35)!important;touch-action:none;transition:none}
+  #serveBtn{flex:1.55;background:#4a3f66;color:#cfc4ee}
+  #serveBtn.ready{background:#2e9e5b;color:#fff;box-shadow:0 0 18px rgba(46,201,110,.75);
+    animation:servePulse .65s infinite alternate}
+  #serveBtn.ready:hover{background:#37bd6e}
+  #serveBtn.queued{background:#b8860b;color:#fff;box-shadow:0 0 14px rgba(247,201,72,.8)}
+  #serveBtn:active,#trashBtn:active{transform:scale(.93)}
+  @keyframes servePulse{from{box-shadow:0 0 8px rgba(46,201,110,.45)}to{box-shadow:0 0 24px rgba(46,201,110,.95)}}
+  #trashBtn{background:#6e2a3d;opacity:.45}
+  #trashBtn.armed{opacity:1}#trashBtn.armed:hover{background:#8a3549}
+  .btnShake{animation:btnShake .3s}
+  @keyframes btnShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  /* overlays */
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(13,8,32,.55);pointer-events:auto;z-index:40}
+  .panel{background:rgba(36,20,71,.96);border:3px solid #ffd166;border-radius:22px;
+    padding:18px 34px;text-align:center;max-width:min(920px,94vw);max-height:94vh;overflow:auto;
+    box-shadow:0 18px 60px rgba(0,0,0,.55)}
+  .panel h1{margin:0 0 6px;color:#ffd166}
+  .bigBtn{background:#e4572e;border:3px solid #ffd166!important;border-radius:18px;
+    padding:16px 44px;font-size:29px;font-weight:bold}
+  .bigBtn:hover{background:#f06a3d;transform:scale(1.04)}
+  .rowBtns{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+  .rowBtns button{border-radius:14px;padding:14px 22px;font-size:19px;font-weight:bold;
+    border:2px solid rgba(255,255,255,.35)!important}
+  .green{background:#2e9e5b}.green:hover{background:#37bd6e}
+  .orange{background:#e4572e}.orange:hover{background:#f06a3d}
+  .purple{background:#44206e}.purple:hover{background:#5a3394}
+  #titleOverlay{background:linear-gradient(rgba(13,8,32,.18),rgba(13,8,32,.62))}
+  #titleOverlay .panel{background:rgba(29,18,58,.82)}
+  #titleOverlay h1{font-size:64px;letter-spacing:1px;text-shadow:0 4px 0 #3a1400}
+  #titleOverlay p{margin:6px 0;font-size:19px}
+  .shopGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:9px 0}
+  @media (max-width:900px){.shopGrid{grid-template-columns:repeat(2,1fr)}}
+  .card{background:#2e2154;border:3px solid #6e5a9e;border-radius:16px;padding:9px 12px;
+    text-align:center;pointer-events:auto;cursor:pointer;color:#fff;font-family:inherit}
+  .card:hover{transform:scale(1.03)}
+  .card.afford{border-color:#ffd166}
+  .card.maxed{background:#274435}
+  .card .t{font-weight:bold;font-size:18px}
+  .card .d{font-size:13.5px;color:#e8defc;margin:5px 0;min-height:32px}
+  .card .s{font-weight:bold;font-size:17px;color:#ffd166}
+  .card .s.no{color:#ff8fa3}.card .s.ok{color:#8ce8c3}
+  .card .k{float:left;color:#b8a8e8;font-size:13px;font-weight:bold}
+  .locGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:7px 0}
+  .locGrid .card{padding:9px 12px}
+  .locGrid .card.chosen{border-color:#ffd166;border-width:4px;background:#3d2c6e}
+  .locGrid .card.locked{opacity:.55}
+  .locGrid .d{min-height:26px;font-size:13px}
+  .hidden{display:none!important}
+  @media (max-height:680px){
+    #station{height:146px}#tutorial{bottom:164px;font-size:17px}
+    .ing .ic{font-size:26px}#hud{height:50px}#placePill{top:68px}
+    #titleOverlay h1{font-size:48px}
+  }
+  @media (max-width:1100px){
+    #hudCombo{min-width:0}#hudServed{display:none}
+    .ing .nm{font-size:11px}.ing .ic{font-size:25px}
+    #station{grid-template-columns:1fr 262px}
+  }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="ui">
+  <div id="hud" class="pill">
+    <div id="hudNight">Night 1 ★0</div>
+    <div id="hudCoins">🪙 0 / 260</div>
+    <div id="hudCombo"></div>
+    <div id="hudServed">Served 0 · Lost 0</div>
+    <div id="timerWrap"><span>🌙</span><div id="timerBar"><div id="timerFill"></div></div><div id="hudTime">3:00</div></div>
+    <button id="muteBtn" class="iconBtn" title="Mute sound" aria-label="Mute sound">🔊</button>
+    <button id="pauseBtn" class="iconBtn" title="Pause (P)">⏸</button>
+  </div>
+  <div id="placePill" class="pill"></div>
+  <div id="banner" class="pill"><h2></h2><p></p></div>
+  <div id="bubbles"></div>
+  <div id="popups"></div>
+  <div id="tutorial" class="pill hidden"></div>
+  <div id="station" class="pill">
+    <div id="stationTitle">Pick a customer, then click the recipe ingredients in order!</div>
+    <div id="ingredients"></div>
+    <div id="dishPanel">
+      <div id="dishText">— no dish —</div>
+      <div id="dishSteps"></div>
+      <div id="grillBar"></div>
+      <div id="dishBtns">
+        <button id="serveBtn" aria-label="Serve dish">SERVE ⏎</button>
+        <button id="trashBtn">🗑 Trash</button>
+      </div>
+    </div>
+  </div>
+  <div id="overlayRoot"></div>
+</div>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
