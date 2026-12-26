@@ -1,5 +1,5 @@
-# Pasar Malam Rush v2.4.2
+# Pasar Malam Rush v2.4.6
 
-Browser time-management game set at an Indonesian night market. Three.js 3D, spatial-stereo WebAudio (one gentle angklung melody at a time — single pentatonic line, sparse bass, soft crowd and grill sizzle; no stacked gamelan layers) — sound on, headphones best.
+Browser time-management game set at an Indonesian night market. Three.js 3D, spatial-stereo WebAudio: real recorded angklung ("Angklung Sound" by Freddie I. Hofman, Internet Archive angklung_Sdo1, Public Domain Mark 1.0) walking in harmony with a real Javanese gamelan (Casa da Música Javanese Gamelan sample library, Digitopia Casa da Música, Artistic License 2.0, github.com/Digitopia/CDM-GAMELAN-SAMPLE-LIBRARY — sléndro saron demung, kenong, kempul, gong, kethuk, kempyang, bonang; samples trimmed/normalised to MP3 for the web). Both share one measured sléndro laras. v2.4.6 sparse call-and-response: one hit at a time with air between hits (B default, chosen 26 Dec 2026 = gamelan leads, angklung answers, even sparser; add ?audio=a for angklung-led A), capped sample tails, master EQ/compression. Village-night ambience: crickets, soft crowd, grill sizzle. Sound on, headphones best.
 
 Chroma Awards judging build. Open index.html via any static host (GitHub Pages ready, .nojekyll included).
